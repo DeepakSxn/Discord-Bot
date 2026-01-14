@@ -1,5 +1,7 @@
 {
-  "/knowledge/page": "app/knowledge/page.js",
-  "/api/knowledge/upload/route": "app/api/knowledge/upload/route.js",
-  "/api/knowledge/route": "app/api/knowledge/route.js"
+  "/page": "app/page.js",
+  "/agent/[guildId]/page": "app/agent/[guildId]/page.js",
+  "/api/memory/scopes/route": "app/api/memory/scopes/route.js",
+  "/api/agents/route": "app/api/agents/route.js",
+  "/api/agents/[guildId]/route": "app/api/agents/[guildId]/route.js"
 }

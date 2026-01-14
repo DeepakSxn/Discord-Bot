@@ -18,12 +18,14 @@ export default function Home() {
 
   useEffect(() => {
     // Check if already authenticated
+    const savedPassword = localStorage.getItem('admin_password')
     const savedToken = localStorage.getItem('admin_token')
-    if (savedToken) {
+    if (savedPassword || savedToken) {
       setAuthenticated(true)
-      // Use token for API calls (legacy support - still works)
-      fetchAgents(savedToken)
-      fetchScopes(savedToken)
+      // Use password for API calls (token is just for session tracking)
+      const pwd = savedPassword || savedToken
+      fetchAgents(pwd)
+      fetchScopes(pwd)
     } else {
       setLoading(false)
     }
@@ -97,7 +99,20 @@ export default function Home() {
       })
       if (response.ok) {
         const data = await response.json()
-        setAgents(data)
+        console.log('Fetched agents:', data) // Debug log
+        // Prioritize "global" agent - show it first
+        const sorted = (data || []).sort((a, b) => {
+          if (a.guild_id === 'global') return -1
+          if (b.guild_id === 'global') return 1
+          return 0
+        })
+        setAgents(sorted)
+        if (sorted.length === 0) {
+          console.warn('No agents found in database')
+        }
+      } else {
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }))
+        console.error('Failed to fetch agents:', response.status, errorData)
       }
     } catch (error) {
       console.error('Error fetching agents:', error)
@@ -401,36 +416,89 @@ export default function Home() {
       </div>
 
       <div className="card">
-        <h2>Agent Configurations</h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <h2 style={{ margin: 0 }}>Agent Configurations</h2>
+          <button
+            className="btn btn-secondary"
+            onClick={() => {
+              const pwd = localStorage.getItem('admin_password') || localStorage.getItem('admin_token')
+              if (pwd) {
+                fetchAgents(pwd)
+              }
+            }}
+            disabled={loading}
+            style={{ fontSize: '0.875rem', padding: '0.25rem 0.75rem' }}
+          >
+            {loading ? 'Loading...' : '🔄 Refresh'}
+          </button>
+        </div>
         {loading ? (
-          <p>Loading...</p>
+          <p>Loading agent configurations...</p>
         ) : agents.length === 0 ? (
-          <p>No agents configured yet. Create one by editing a guild.</p>
+          <div>
+            <p style={{ marginBottom: '1rem' }}>No agents configured yet.</p>
+            <Link href="/agent/global" className="btn btn-primary">
+              Create Global Agent
+            </Link>
+          </div>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ borderBottom: '2px solid #ddd' }}>
-                <th style={{ padding: '0.5rem', textAlign: 'left' }}>Guild ID</th>
-                <th style={{ padding: '0.5rem', textAlign: 'left' }}>Name</th>
-                <th style={{ padding: '0.5rem', textAlign: 'left' }}>RAG Enabled</th>
-                <th style={{ padding: '0.5rem', textAlign: 'left' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {agents.map((agent) => (
-                <tr key={agent.guild_id} style={{ borderBottom: '1px solid #eee' }}>
-                  <td style={{ padding: '0.5rem' }}>{agent.guild_id}</td>
-                  <td style={{ padding: '0.5rem' }}>{agent.name || 'Unnamed'}</td>
-                  <td style={{ padding: '0.5rem' }}>{agent.rag_enabled ? '✅' : '❌'}</td>
-                  <td style={{ padding: '0.5rem' }}>
-                    <Link href={`/agent/${agent.guild_id}`} className="btn btn-primary" style={{ fontSize: '0.875rem', padding: '0.25rem 0.75rem' }}>
-                      Edit
-                    </Link>
-                  </td>
+          <>
+            <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '1.5rem' }}>
+              <thead>
+                <tr style={{ borderBottom: '2px solid #ddd' }}>
+                  <th style={{ padding: '0.5rem', textAlign: 'left' }}>Guild ID</th>
+                  <th style={{ padding: '0.5rem', textAlign: 'left' }}>Name</th>
+                  <th style={{ padding: '0.5rem', textAlign: 'left' }}>RAG Enabled</th>
+                  <th style={{ padding: '0.5rem', textAlign: 'left' }}>System Prompt</th>
+                  <th style={{ padding: '0.5rem', textAlign: 'left' }}>Last Updated</th>
+                  <th style={{ padding: '0.5rem', textAlign: 'left' }}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {agents.map((agent) => (
+                  <tr key={agent.guild_id} style={{ borderBottom: '1px solid #eee' }}>
+                    <td style={{ padding: '0.5rem' }}>{agent.guild_id}</td>
+                    <td style={{ padding: '0.5rem' }}>{agent.name || 'Unnamed'}</td>
+                    <td style={{ padding: '0.5rem' }}>{agent.rag_enabled ? '✅' : '❌'}</td>
+                    <td style={{ padding: '0.5rem' }}>
+                      {agent.system_prompt ? (
+                        <span style={{ fontSize: '0.875rem', color: '#666' }}>
+                          {agent.system_prompt.length} chars
+                          {agent.system_prompt.length > 0 && (
+                            <div style={{ 
+                              marginTop: '0.25rem',
+                              padding: '0.5rem',
+                              backgroundColor: '#f5f5f5',
+                              borderRadius: '4px',
+                              fontSize: '0.75rem',
+                              fontFamily: 'monospace',
+                              maxHeight: '100px',
+                              overflowY: 'auto',
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word'
+                            }}>
+                              {agent.system_prompt.substring(0, 200)}
+                              {agent.system_prompt.length > 200 ? '...' : ''}
+                            </div>
+                          )}
+                        </span>
+                      ) : (
+                        <span style={{ color: '#999', fontStyle: 'italic' }}>Not set</span>
+                      )}
+                    </td>
+                    <td style={{ padding: '0.5rem', fontSize: '0.875rem', color: '#666' }}>
+                      {agent.updated_at ? new Date(agent.updated_at).toLocaleString() : 'N/A'}
+                    </td>
+                    <td style={{ padding: '0.5rem' }}>
+                      <Link href={`/agent/${agent.guild_id}`} className="btn btn-primary" style={{ fontSize: '0.875rem', padding: '0.25rem 0.75rem' }}>
+                        Edit
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
         )}
       </div>
 

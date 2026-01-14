@@ -1,8 +1,8 @@
-// File: C:\Users\lenovo\Desktop\bot\admin-web\app\knowledge\page.js
-import * as entry from '../../../../app/knowledge/page.js'
+// File: C:\Users\lenovo\Desktop\bot\admin-web\app\agent\[guildId]\page.js
+import * as entry from '../../../../../app/agent/[guildId]/page.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 
-type TEntry = typeof import('../../../../app/knowledge/page.js')
+type TEntry = typeof import('../../../../../app/agent/[guildId]/page.js')
 
 // Check that the entry is a valid entry
 checkFields<Diff<{

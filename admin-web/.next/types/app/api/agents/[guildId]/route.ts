@@ -1,8 +1,8 @@
-// File: C:\Users\lenovo\Desktop\bot\admin-web\app\api\knowledge\upload\route.js
-import * as entry from '../../../../../../app/api/knowledge/upload/route.js'
+// File: C:\Users\lenovo\Desktop\bot\admin-web\app\api\agents\[guildId]\route.js
+import * as entry from '../../../../../../app/api/agents/[guildId]/route.js'
 import type { NextRequest } from 'next/server.js'
 
-type TEntry = typeof import('../../../../../../app/api/knowledge/upload/route.js')
+type TEntry = typeof import('../../../../../../app/api/agents/[guildId]/route.js')
 
 // Check that the entry is a valid entry
 checkFields<Diff<{
