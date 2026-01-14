@@ -1,5 +1,0 @@
-{
-  "/knowledge/page": "app/knowledge/page.js",
-  "/api/knowledge/upload/route": "app/api/knowledge/upload/route.js",
-  "/api/knowledge/route": "app/api/knowledge/route.js"
-}
