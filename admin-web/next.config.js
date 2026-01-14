@@ -1,8 +1,18 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  // Environment variables are automatically available in Next.js 15
-  // No need to explicitly list them in env config
+  // Externalize pdf-parse and pdfjs-dist to avoid webpack bundling issues
+  webpack: (config, { isServer }) => {
+    if (isServer) {
+      // Externalize pdf-parse and related packages for server-side
+      config.externals = config.externals || []
+      config.externals.push({
+        'pdf-parse': 'commonjs pdf-parse',
+        'pdfjs-dist': 'commonjs pdfjs-dist',
+      })
+    }
+    return config
+  },
 }
 
 module.exports = nextConfig

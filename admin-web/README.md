@@ -13,8 +13,11 @@ Admin console for managing Discord AI Bot agent configurations and global knowle
    Copy `.env.example` to `.env` and fill in:
    - `NEXT_PUBLIC_SUPABASE_URL` - Your Supabase project URL
    - `SUPABASE_SERVICE_KEY` - Your Supabase service role key (⚠️ backend only)
+   - `OPENAI_API_KEY` - **Required for RAG** - OpenAI API key for generating document embeddings
    - `ADMIN_EMAIL` - Email address for admin login
    - `ADMIN_PASSWORD` - Password for admin access
+   
+   See `ENV_VARIABLES.md` for detailed explanation of why OpenAI API key is needed.
 
 3. **Run database migration:**
    Run `migrate-agent-configs.sql` in your Supabase SQL Editor to create the `agent_configs` table.

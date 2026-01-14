@@ -68,7 +68,11 @@ export default function KnowledgePage() {
       })
 
       if (response.ok) {
-        alert('Document uploaded and indexed successfully!')
+        const result = await response.json()
+        const message = result.is_duplicate
+          ? `Document already indexed: ${result.message}`
+          : `Document uploaded and indexed successfully! ${result.chunks_count || 0} chunks created.`
+        alert(message)
         fileInput.value = ''
         fetchDocuments(password)
       } else {

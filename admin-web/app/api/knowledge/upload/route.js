@@ -1,11 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { checkAdminPassword } from '@/lib/auth'
-
-// Note: This is a simplified upload handler
-// In production, you'd want to use the same document processing pipeline as the bot
-// For now, this just stores the file - you'll need to call the bot's processing endpoint
-// or replicate the chunking/embedding logic here
+import { extractText, chunkText, generateEmbeddings, calculateFileHash } from '@/lib/documentProcessor'
 
 export async function POST(request) {
   try {
@@ -29,6 +25,34 @@ export async function POST(request) {
     const arrayBuffer = await file.arrayBuffer()
     const buffer = Buffer.from(arrayBuffer)
 
+    // Calculate file hash for duplicate detection
+    const fileHash = calculateFileHash(buffer)
+
+    // Check if document already exists (by hash)
+    const { data: existing } = await supabaseAdmin
+      .from('documents')
+      .select('id')
+      .eq('file_hash', fileHash)
+      .eq('scope_type', 'global')
+      .eq('scope_id', 'global')
+      .maybeSingle()
+
+    if (existing) {
+      // Count existing chunks
+      const { count } = await supabaseAdmin
+        .from('document_chunks')
+        .select('*', { count: 'exact', head: true })
+        .eq('document_id', existing.id)
+
+      return NextResponse.json({
+        success: true,
+        document_id: existing.id,
+        chunks_count: count || 0,
+        is_duplicate: true,
+        message: `Document already indexed: ${file.name} (${count || 0} chunks)`,
+      })
+    }
+
     // Upload to Supabase Storage
     const storagePath = `global/${Date.now()}_${file.name}`
     const { error: uploadError } = await supabaseAdmin.storage
@@ -39,7 +63,32 @@ export async function POST(request) {
       })
 
     if (uploadError) {
-      throw uploadError
+      // If bucket doesn't exist, continue without storage (document will still be indexed)
+      if (uploadError.message && uploadError.message.includes('Bucket not found')) {
+        console.warn('⚠️  Storage bucket "knowledge" not found, continuing without storage upload')
+      } else {
+        throw uploadError
+      }
+    }
+
+    // Extract text from PDF
+    console.log(`📄 Extracting text from ${file.name}...`)
+    const text = await extractText(buffer, file.name)
+
+    // Chunk the text
+    console.log(`✂️  Chunking text...`)
+    const chunks = chunkText(text)
+
+    if (chunks.length === 0) {
+      throw new Error('No chunks created from document')
+    }
+
+    // Generate embeddings
+    console.log(`🧮 Generating embeddings for ${chunks.length} chunks...`)
+    const embeddings = await generateEmbeddings(chunks)
+
+    if (embeddings.length !== chunks.length) {
+      throw new Error(`Embedding count mismatch: ${chunks.length} chunks but ${embeddings.length} embeddings`)
     }
 
     // Store document metadata
@@ -50,6 +99,7 @@ export async function POST(request) {
         scope_id: 'global',
         filename: file.name,
         storage_path: storagePath,
+        file_hash: fileHash,
       })
       .select()
       .single()
@@ -58,16 +108,35 @@ export async function POST(request) {
       throw docError
     }
 
-    // TODO: Process document (chunking + embedding)
-    // For now, return success - you'll need to either:
-    // 1. Call a bot endpoint to process the document
-    // 2. Replicate the chunking/embedding logic here
-    // 3. Use a Supabase Edge Function to process documents
+    // Store chunks with embeddings
+    const chunksToInsert = chunks.map((chunk, index) => ({
+      document_id: document.id,
+      chunk_index: index,
+      content: chunk,
+      embedding: embeddings[index],
+    }))
+
+    // Insert chunks in batches (Supabase has limits)
+    const batchSize = 100
+    for (let i = 0; i < chunksToInsert.length; i += batchSize) {
+      const batch = chunksToInsert.slice(i, i + batchSize)
+      const { error: chunksError } = await supabaseAdmin
+        .from('document_chunks')
+        .insert(batch)
+
+      if (chunksError) {
+        console.error(`❌ Error inserting chunks batch ${i / batchSize + 1}:`, chunksError)
+        throw chunksError
+      }
+    }
+
+    console.log(`✅ Successfully processed document: ${file.name} (${chunks.length} chunks)`)
 
     return NextResponse.json({
       success: true,
       document_id: document.id,
-      message: 'File uploaded. Processing will happen asynchronously.',
+      chunks_count: chunks.length,
+      message: `Document uploaded and indexed: ${file.name} (${chunks.length} chunks)`,
     })
   } catch (error) {
     console.error('Error uploading document:', error)
